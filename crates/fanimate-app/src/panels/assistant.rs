@@ -1490,7 +1490,7 @@ fn programs_rows(ui: &mut egui::Ui, shell: &mut Shell) {
         &p,
         "ChatGPT needs a secure remote relay before it can reach this desktop. Pairing codes are short-lived and single-use; generating one does not connect ChatGPT yet.",
     );
-    if let Some(pairing) = &shell.assistant.chatgpt_pairing {
+    if let Some(pairing) = shell.assistant.chatgpt_pairing.clone() {
         ui.horizontal(|ui| {
             ui.label(RichText::new(&pairing.code).monospace().strong().size(18.0));
             if ui.small_button("Copy").clicked() {
@@ -1511,7 +1511,7 @@ fn programs_rows(ui: &mut egui::Ui, shell: &mut Shell) {
         );
     } else if ui.small_button("Generate pairing code").clicked() {
         if let Err(error) = assistant::create_chatgpt_pairing(shell) {
-            shell.editor.set_status(StatusKind::Warning, error);
+            shell.editor.set_status(StatusKind::Info, error);
         }
     }
 }
