@@ -124,7 +124,7 @@ const server = createServer(async (req, res) => {
     }
     devices.delete(deviceHash);
     for (const [sessionId, ownerHash] of sessions) {
-      if (ownerHash === deviceHash) sessions.delete(sessionId);
+      if (ownerHash.deviceHash === deviceHash) sessions.delete(sessionId);
     }
     return json(res, 200, { revoked: true });
   }
@@ -137,7 +137,7 @@ const server = createServer(async (req, res) => {
         return json(res, 401, { error: "Pair this Fanimate device first." }, { "www-authenticate": "Bearer" });
       }
       const sessionId = String(req.headers["mcp-session-id"] || "");
-      if (sessionId && sessions.get(sessionId) === deviceHash) sessions.delete(sessionId);
+      if (sessionId && sessions.get(sessionId)?.deviceHash === deviceHash) sessions.delete(sessionId);
       res.writeHead(204, { "cache-control": "no-store" });
       return res.end();
     }
