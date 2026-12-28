@@ -24,8 +24,8 @@ pub struct Method {
 }
 
 impl Method {
-    /// What a client needs to call it: `edit` for a call that changes the
-    /// document, `read` for the rest.
+    /// The primary permission for this method. Combined requirements, such
+    /// as placing an asset (edit and files), are described by required_permissions.
     pub fn permission(&self) -> Permission {
         match self.name {
             "list_assets" | "look_assets" | "place_asset" => return Permission::Files,
