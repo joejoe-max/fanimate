@@ -48,6 +48,7 @@ pub use agents::{ListState, Question, StepKind, StepRow, Work, length, load_mode
 pub use calls::{ArtPick, ArtSearch, ArtState, add_artwork, allow_search};
 pub use chats::{Chat, Chats};
 pub use host::{Job, Origin};
+pub use fanimate_agent::pairing::PairingCode;
 pub use keys::{Keys, Source};
 pub use message::{Attached, Choice, From, Kind, Message, What};
 pub use preview::{Picture, Preview};
@@ -271,6 +272,8 @@ pub struct Assistant {
     jobs_tx: Sender<Job>,
     jobs_rx: Receiver<Job>,
     host: Option<host::Host>,
+    /// A short-lived code explicitly requested for the future ChatGPT bridge.
+    pub chatgpt_pairing: Option<PairingCode>,
     /// Why the socket for other programs could not start.
     pub host_error: Option<String>,
 }
@@ -330,6 +333,7 @@ impl Default for Assistant {
             jobs_tx,
             jobs_rx,
             host: None,
+            chatgpt_pairing: None,
             host_error: None,
         }
     }
@@ -1230,6 +1234,27 @@ fn look(
     }
 }
 
+/// Ask the person at the desktop to create a one-time ChatGPT pairing code.
+/// This is deliberately separate from starting the local MCP host: no code is
+/// generated until the user presses the button in Settings.
+pub fn create_chatgpt_pairing(shell: &mut Shell) -> Result<(), String> {
+    let host = shell.assistant.host.as_ref().ok_or_else(|| {
+        "Turn on ‘Let other programs control Fanimate’ first, and make sure the local link is available.".to_owned()
+    })?;
+    host.revoke_pending_pairings();
+    let pairing = host.create_pairing()?;
+    shell.assistant.chatgpt_pairing = Some(pairing);
+    Ok(())
+}
+
+/// Revoke the currently displayed, unexchanged ChatGPT pairing code.
+pub fn revoke_chatgpt_pairing(shell: &mut Shell) {
+    if let Some(host) = shell.assistant.host.as_ref() {
+        host.revoke_pending_pairings();
+    }
+    shell.assistant.chatgpt_pairing = None;
+}
+
 /// Open the socket for other programs when it is switched on and AI is
 /// allowed, close it when not.
 fn sync_host(ctx: &egui::Context, shell: &mut Shell) {
@@ -1245,7 +1270,10 @@ fn sync_host(ctx: &egui::Context, shell: &mut Shell) {
                 shell.ai.programs = false;
             }
         },
-        (false, true) => shell.assistant.host = None,
+        (false, true) => {
+            shell.assistant.host = None;
+            shell.assistant.chatgpt_pairing = None;
+        }
         _ => {}
     }
 }
