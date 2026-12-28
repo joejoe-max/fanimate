@@ -146,13 +146,17 @@ fn mcp_cmd(args: &[String]) -> CmdResult {
     let stdin = std::io::stdin().lock();
     let stdout = std::io::stdout().lock();
     if a.has("--app") {
-        mcp::serve(mcp::server(mcp::app(), a.has("--assistant")), stdin, stdout)
+        let mut server = mcp::server(mcp::app(), a.has("--assistant"));
+        server.restrict_permissions(permissions);
+        mcp::serve(server, stdin, stdout)
     } else {
         let project = a.positional.first().map(String::as_str);
         let save_to = a.get::<String>("--save")?.or_else(|| project.map(str::to_owned));
         let editor = script::open(project)?;
         let local = mcp::Local::new(editor, save_to, permissions);
-        mcp::serve(mcp::server(local, false), stdin, stdout)
+        let mut server = mcp::server(local, false);
+        server.restrict_permissions(permissions);
+        mcp::serve(server, stdin, stdout)
     }
     .map_err(|e| e.to_string())?;
     Ok(ExitCode::SUCCESS)
