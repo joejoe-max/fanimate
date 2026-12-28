@@ -3429,10 +3429,7 @@ mod tests {
         let mut live = Editor::untitled();
         let staged = live.begin_staged_edit();
         live.frame += 1.0;
-        assert_eq!(
-            live.commit_staged_edit(staged),
-            Err(StagedEditError::Stale)
-        );
+        assert_eq!(live.commit_staged_edit(staged), Err(StagedEditError::Stale));
 
         let staged = live.begin_staged_edit();
         live.selection.clear();
