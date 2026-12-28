@@ -18,6 +18,7 @@ pub mod http;
 pub mod link;
 pub mod mcp;
 pub mod openai;
+pub mod pairing;
 pub mod prompt;
 pub mod provider;
 pub mod tools;
