@@ -373,6 +373,33 @@ mod tests {
     }
 
     #[test]
+    fn file_and_network_permissions_are_filtered_independently() {
+        let mut s = Server::for_assistant(Fake::default());
+        s.restrict_permissions(Permissions::parse_list("read,files").unwrap());
+
+        let listed = ask(&mut s, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
+        let names: Vec<&str> = listed["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|tool| tool["name"].as_str())
+            .collect();
+
+        assert!(names.contains(&"layers"));
+        assert!(names.contains(&"list_assets"));
+        assert!(!names.contains(&"place_asset"));
+        assert!(!names.contains(&"search_artwork"));
+
+        let initialized = ask(
+            &mut s,
+            json!({"jsonrpc": "2.0", "id": 2, "method": "initialize"}),
+        );
+        let instructions = initialized["result"]["instructions"].as_str().unwrap();
+        assert!(!instructions.contains("`place_asset`"));
+        assert!(!instructions.contains("`search_artwork`"));
+    }
+
+    #[test]
     fn a_call_goes_to_the_backend_and_comes_back_as_text() {
         let mut s = Server::new(Fake::default());
         let a = ask(
