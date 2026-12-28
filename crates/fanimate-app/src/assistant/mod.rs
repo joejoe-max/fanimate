@@ -47,8 +47,8 @@ use serde_json::{Value, json};
 pub use agents::{ListState, Question, StepKind, StepRow, Work, length, load_models};
 pub use calls::{ArtPick, ArtSearch, ArtState, add_artwork, allow_search};
 pub use chats::{Chat, Chats};
-pub use host::{Job, Origin};
 pub use fanimate_agent::pairing::PairingCode;
+pub use host::{Job, Origin};
 pub use keys::{Keys, Source};
 pub use message::{Attached, Choice, From, Kind, Message, What};
 pub use preview::{Picture, Preview};
@@ -1239,7 +1239,8 @@ fn look(
 /// generated until the user presses the button in Settings.
 pub fn create_chatgpt_pairing(shell: &mut Shell) -> Result<(), String> {
     let host = shell.assistant.host.as_ref().ok_or_else(|| {
-        "Turn on ‘Let other programs control Fanimate’ first, and make sure the local link is available.".to_owned()
+        "Turn on ‘Let other programs control Fanimate’ first, and make sure the local link is available."
+            .to_owned()
     })?;
     host.revoke_pending_pairings();
     let pairing = host.create_pairing()?;
