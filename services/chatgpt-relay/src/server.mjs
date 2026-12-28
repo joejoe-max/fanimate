@@ -9,6 +9,8 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const PAIR_WINDOW_MS = 60_000;
 const PAIR_LIMIT = 5;
 const DEVICE_LIMIT = 10_000;
+const SESSIONS_PER_DEVICE_LIMIT = 20;
+const SESSION_LIMIT = 100_000;
 const ALLOWED_ORIGINS = new Set((process.env.CORS_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean));
 
 const devices = new Map(); // sha256(device token) -> { connected, createdAt }
@@ -152,6 +154,11 @@ const server = createServer(async (req, res) => {
     try { body = await readBody(req); } catch (error) { return json(res, error.status || 400, { error: "Invalid JSON request." }); }
     if (!body || body.jsonrpc !== "2.0" || typeof body.method !== "string") return json(res, 400, mcpError(body?.id, -32600, "Invalid JSON-RPC request."));
     if (body.method === "initialize") {
+      let deviceSessions = 0;
+      for (const session of sessions.values()) if (session.deviceHash === deviceHash) deviceSessions += 1;
+      if (deviceSessions >= SESSIONS_PER_DEVICE_LIMIT || sessions.size >= SESSION_LIMIT) {
+        return json(res, 429, mcpError(body.id, -32000, "Too many active MCP sessions. Close an existing session and retry."));
+      }
       const supportedVersions = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
       const requestedVersion = body.params?.protocolVersion;
       if (typeof requestedVersion !== "string" || !supportedVersions.has(requestedVersion)) {
@@ -205,6 +212,9 @@ server.on("upgrade", (req, socket, head) => {
 
 wss.on("connection", ws => {
   let authenticated = false;
+  const authTimer = setTimeout(() => {
+    if (!authenticated) ws.close(1008, "Bridge authentication timed out");
+  }, 5_000);
   ws.on("message", raw => {
     let message;
     try { message = JSON.parse(raw.toString()); } catch { ws.close(1003, "Invalid JSON"); return; }
@@ -218,6 +228,7 @@ wss.on("connection", ws => {
         return;
       }
       authenticated = true;
+      clearTimeout(authTimer);
       bridge = ws;
       bridgeReady = true;
       ws.send(JSON.stringify({ type: "ready" }));
@@ -232,6 +243,7 @@ wss.on("connection", ws => {
     else item.resolve(message.result);
   });
   ws.on("close", () => {
+    clearTimeout(authTimer);
     if (bridge === ws) {
       bridge = null;
       bridgeReady = false;
