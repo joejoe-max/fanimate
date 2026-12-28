@@ -1520,3 +1520,28 @@ pub fn failure(id: Value, e: ApiError) -> String {
     };
     error(id, rpc_code, e.code, &e.message)
 }
+
+
+#[cfg(test)]
+mod permission_tests {
+    use super::*;
+
+    #[test]
+    fn placing_an_asset_requires_edit_and_files() {
+        assert_eq!(
+            required_permissions("place_asset"),
+            &[Permission::Edit, Permission::Files]
+        );
+        assert_eq!(required("place_asset"), Some(Permission::Edit));
+    }
+
+    #[test]
+    fn other_special_calls_keep_their_single_permission() {
+        assert_eq!(required_permissions("list_assets"), &[Permission::Files]);
+        assert_eq!(required_permissions("look_assets"), &[Permission::Files]);
+        assert_eq!(required_permissions("search_artwork"), &[Permission::Network]);
+        assert_eq!(required_permissions("add_layer"), &[Permission::Edit]);
+        assert_eq!(required_permissions("layers"), &[Permission::Read]);
+        assert!(required_permissions("quit").is_empty());
+    }
+}
