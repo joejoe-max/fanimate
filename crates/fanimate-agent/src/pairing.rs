@@ -13,8 +13,6 @@ use crate::link::{new_token, same_token};
 
 /// Pairing codes expire quickly and are single-use.
 const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
-/// Bound guesses against one pending code.
-const MAX_ATTEMPTS: u8 = 5;
 /// A 48-bit random hexadecimal code, suitable for entry or QR encoding.
 const CODE_CHARS: usize = 12;
 
@@ -29,7 +27,6 @@ struct Pending {
     code: String,
     device_token: String,
     expires_at: Instant,
-    attempts: u8,
 }
 
 /// In-memory one-time pairing state. Keep one registry per running desktop
@@ -51,7 +48,6 @@ impl PairingRegistry {
             code: code.clone(),
             device_token,
             expires_at: Instant::now() + CODE_LIFETIME,
-            attempts: 0,
         });
         Ok(PairingCode {
             code,
@@ -60,15 +56,12 @@ impl PairingRegistry {
     }
 
     /// Exchange a displayed code for a device token. A successful exchange
-    /// consumes the code; expired or guessed codes never produce credentials.
+    /// consumes the code. The HTTPS relay must rate-limit failed exchanges
+    /// per client/IP; this in-memory registry deliberately has no caller identity.
     pub fn exchange(&mut self, supplied: &str) -> Option<String> {
         self.expire();
         let mut matched = None;
-        for (index, pending) in self.pending.iter_mut().enumerate() {
-            if pending.attempts >= MAX_ATTEMPTS {
-                continue;
-            }
-            pending.attempts += 1;
+        for (index, pending) in self.pending.iter().enumerate() {
             if same_token(supplied, &pending.code) {
                 matched = Some(index);
             }
@@ -82,11 +75,10 @@ impl PairingRegistry {
         self.pending.clear();
     }
 
-    /// Remove expired or exhausted codes.
+    /// Remove expired codes.
     pub fn expire(&mut self) {
         let now = Instant::now();
-        self.pending
-            .retain(|pending| pending.expires_at > now && pending.attempts < MAX_ATTEMPTS);
+        self.pending.retain(|pending| pending.expires_at > now);
     }
 
     #[cfg(test)]
@@ -116,14 +108,12 @@ mod tests {
     }
 
     #[test]
-    fn invalid_attempts_are_bounded_and_do_not_consume_other_codes() {
+    fn an_invalid_code_does_not_consume_a_valid_code() {
         let mut registry = PairingRegistry::default();
         let issued = registry.create().unwrap();
-        for _ in 0..MAX_ATTEMPTS {
-            assert!(registry.exchange("not-a-valid-code").is_none());
-        }
-        assert_eq!(registry.pending_len(), 0, "exhausted code is discarded");
-        assert!(registry.exchange(&issued.code).is_none());
+        assert!(registry.exchange("not-a-valid-code").is_none());
+        assert_eq!(registry.pending_len(), 1);
+        assert!(registry.exchange(&issued.code).is_some());
     }
 
     #[test]
