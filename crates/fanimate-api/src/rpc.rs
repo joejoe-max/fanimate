@@ -1521,7 +1521,6 @@ pub fn failure(id: Value, e: ApiError) -> String {
     error(id, rpc_code, e.code, &e.message)
 }
 
-
 #[cfg(test)]
 mod permission_tests {
     use super::*;
