@@ -10,7 +10,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::Duration;
@@ -18,6 +18,7 @@ use std::time::Duration;
 use eframe::egui;
 use fanimate_agent::cli::AgentKind;
 use fanimate_agent::link::{self, Link};
+use fanimate_agent::pairing::{PairingCode, PairingRegistry};
 use serde_json::{Value, json};
 
 /// The longest request line read, in bytes.
@@ -55,6 +56,8 @@ pub struct Host {
     /// Where the link was written, when it is not the public place.
     file: Option<PathBuf>,
     stop: Arc<AtomicBool>,
+    /// One-time pairing state; deliberately memory-only and host-scoped.
+    pairings: Mutex<PairingRegistry>,
 }
 
 impl Host {
@@ -99,7 +102,36 @@ impl Host {
             .name("fanimate-link".into())
             .spawn(move || accept_loop(listener, token, jobs, ctx, flag, origin))
             .map_err(|e| e.to_string())?;
-        Ok(Host { link, file, stop })
+        Ok(Host {
+            link,
+            file,
+            stop,
+            pairings: Mutex::new(PairingRegistry::default()),
+        })
+    }
+}
+
+impl Host {
+    /// Create a short-lived code for a future authenticated ChatGPT bridge.
+    /// The caller must first obtain explicit consent in the desktop UI.
+    pub fn create_pairing(&self) -> Result<PairingCode, String> {
+        self.pairings
+            .lock()
+            .map_err(|_| "pairing state is unavailable".to_owned())?
+            .create()
+    }
+
+    /// Exchange a one-time code for a device token. The remote relay must
+    /// rate-limit failed attempts per client/IP before calling this method.
+    pub fn exchange_pairing(&self, code: &str) -> Option<String> {
+        self.pairings.lock().ok()?.exchange(code)
+    }
+
+    /// Revoke every pairing code that has not yet been exchanged.
+    pub fn revoke_pending_pairings(&self) {
+        if let Ok(mut pairings) = self.pairings.lock() {
+            pairings.revoke_pending();
+        }
     }
 }
 
