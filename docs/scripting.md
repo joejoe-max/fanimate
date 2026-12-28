@@ -136,7 +136,7 @@ A request without an `id` is a notification: it runs and nothing is answered. A 
 | `inspect_attachment` | `attachment`, optional `from`, `to` (seconds), `frames`, `layer` | An attached video: a sheet of 12 numbered frames of that stretch, with `times`. An attached project: the frames drawn, or one layer and its bones. Needs `read` |
 | `list_assets` | optional `path`, `query` | The chosen asset folders, what is in one, or names that match below it. Needs `files` |
 | `look_assets` | `assets` (up to 12) | One numbered sheet of those files, with `order`. Needs `files` |
-| `place_asset` | `asset`, optional `name` | Puts a PNG, JPEG or SVG from the asset folders on the canvas. Needs `files` |
+| `place_asset` | `asset`, optional `name` | Puts a PNG, JPEG or SVG from the asset folders on the canvas. Needs both `files` and `edit` |
 | `search_artwork` | `query` | Public domain and CC0 pictures from Openverse, shown to the person to add; the model cannot add them. Needs `network` |
 | `board` | none | The other chats on this project: state, note and the layers each holds |
 | `post_note` | `note` | Leaves a short note for the other chats and the person, replacing the last one |
