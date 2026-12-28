@@ -3433,10 +3433,7 @@ mod tests {
 
         let staged = live.begin_staged_edit();
         live.selection.clear();
-        assert_eq!(
-            live.commit_staged_edit(staged),
-            Err(StagedEditError::Stale)
-        );
+        assert_eq!(live.commit_staged_edit(staged), Err(StagedEditError::Stale));
 
         let staged = live.begin_staged_edit();
         live.playing = true;
