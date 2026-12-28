@@ -44,17 +44,44 @@ impl Method {
 /// only affect the caller's own session). Covers the host's own methods too:
 /// `save` writes to disk, and `shutdown` stops the host for everyone, which
 /// takes the trust of editing.
-pub fn required(method: &str) -> Option<Permission> {
+pub fn required_permissions(method: &str) -> &'static [Permission] {
+    const NONE: &[Permission] = &[];
+    const READ: &[Permission] = &[Permission::Read];
+    const EDIT: &[Permission] = &[Permission::Edit];
+    const SAVE: &[Permission] = &[Permission::Save];
+    const FILES: &[Permission] = &[Permission::Files];
+    const NETWORK: &[Permission] = &[Permission::Network];
+    const EDIT_AND_FILES: &[Permission] = &[Permission::Edit, Permission::Files];
+
     match method {
-        "auth" | "quit" => None,
-        "save" => Some(Permission::Save),
-        "shutdown" => Some(Permission::Edit),
-        other => METHODS
+        "auth" | "quit" => NONE,
+        "save" => SAVE,
+        "shutdown" => EDIT,
+        // Placing an asset reads the user's asset folders and changes the project.
+        // Neither permission alone is sufficient.
+        "place_asset" => EDIT_AND_FILES,
+        "list_assets" | "look_assets" => FILES,
+        "search_artwork" => NETWORK,
+        other => match METHODS
             .iter()
             .chain(HOST_METHODS)
             .find(|m| m.name == other)
-            .map(Method::permission),
+            .map(Method::permission)
+        {
+            Some(Permission::Read) => READ,
+            Some(Permission::Edit) => EDIT,
+            Some(Permission::Save) => SAVE,
+            Some(Permission::Files) => FILES,
+            Some(Permission::Network) => NETWORK,
+            None => NONE,
+        },
     }
+}
+
+/// The primary permission a call needs, retained for callers that classify a
+/// method as a read or edit. Use required_permissions to authorize it.
+pub fn required(method: &str) -> Option<Permission> {
+    required_permissions(method).first().copied()
 }
 
 const fn query(name: &'static str, params: &'static str, about: &'static str) -> Method {
@@ -1404,7 +1431,10 @@ pub fn handle_line_as(api: &mut Api<'_>, line: &str, permissions: Permissions) -
         ));
     };
     let params = request.get("params").cloned().unwrap_or(Value::Null);
-    let denied = required(method).filter(|p| !permissions.contains(*p));
+    let denied = required_permissions(method)
+        .iter()
+        .find(|p| !permissions.contains(**p))
+        .copied();
     let answer = if let Some(needed) = denied {
         let e = ApiError::new(
             ErrorCode::PermissionDenied,
