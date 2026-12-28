@@ -1505,7 +1505,7 @@ fn programs_rows(ui: &mut egui::Ui, shell: &mut Shell) {
             ui,
             &p,
             format!(
-                "Expires in {} minutes. It can only be exchanged once; it will also stop working when Fanimate closes.",
+                "Valid for up to {} minutes. It can only be exchanged once; it will also stop working when Fanimate closes.",
                 pairing.expires_in_seconds / 60
             ),
         );
