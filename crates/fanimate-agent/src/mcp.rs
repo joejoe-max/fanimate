@@ -78,10 +78,25 @@ impl<B: Backend> Server<B> {
     /// this MCP client. Calls to tools outside this list are rejected by
     /// dispatch before they can reach the backend.
     pub fn restrict_permissions(&mut self, permissions: Permissions) {
-        self.tools.retain(|tool| match rpc::required(tool.name) {
-            Some(needed) => permissions.contains(needed),
-            None => true,
-        });
+        let denied: Vec<&'static str> = self
+            .tools
+            .iter()
+            .filter(|tool| {
+                rpc::required(tool.name).is_some_and(|needed| !permissions.contains(needed))
+            })
+            .map(|tool| tool.name)
+            .collect();
+
+        self.tools.retain(|tool| !denied.contains(&tool.name));
+        self.guide = self
+            .guide
+            .split_inclusive('\n')
+            .filter(|line| {
+                !denied
+                    .iter()
+                    .any(|name| line.contains(&format!("`{name}`")))
+            })
+            .collect();
     }
 
     pub fn backend(&self) -> &B {
@@ -340,6 +355,13 @@ mod tests {
         let tools = listed["result"]["tools"].as_array().unwrap();
         assert!(tools.iter().any(|tool| tool["name"] == "layers"));
         assert!(!tools.iter().any(|tool| tool["name"] == "add_layer"));
+
+        let initialized = ask(
+            &mut s,
+            json!({"jsonrpc": "2.0", "id": 10, "method": "initialize"}),
+        );
+        let instructions = initialized["result"]["instructions"].as_str().unwrap();
+        assert!(!instructions.contains("`add_layer`"));
 
         let denied = ask(
             &mut s,
