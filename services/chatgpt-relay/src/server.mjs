@@ -11,6 +11,7 @@ const PAIR_LIMIT = 5;
 const DEVICE_LIMIT = 10_000;
 const SESSIONS_PER_DEVICE_LIMIT = 20;
 const SESSION_LIMIT = 100_000;
+const PENDING_BRIDGE_LIMIT = 500;
 const ALLOWED_ORIGINS = new Set((process.env.CORS_ORIGINS || "").split(",").map(x => x.trim()).filter(Boolean));
 
 const devices = new Map(); // sha256(device token) -> { connected, createdAt }
@@ -66,6 +67,9 @@ function bridgeRequest(method, params, timeoutMs = REQUEST_TIMEOUT_MS) {
   if (!bridgeReady || !bridge || bridge.readyState !== 1) {
     return Promise.reject(Object.assign(new Error("Fanimate desktop is offline"), { status: 503 }));
   }
+  if (pending.size >= PENDING_BRIDGE_LIMIT) {
+    return Promise.reject(Object.assign(new Error("Fanimate is handling too many requests"), { status: 503 }));
+  }
   const id = String(nextRpcId++);
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -73,7 +77,18 @@ function bridgeRequest(method, params, timeoutMs = REQUEST_TIMEOUT_MS) {
       reject(Object.assign(new Error("Desktop request timed out"), { status: 504 }));
     }, timeoutMs);
     pending.set(id, { resolve, reject, timer });
-    bridge.send(JSON.stringify({ type: "request", id, method, params }));
+    try {
+      bridge.send(JSON.stringify({ type: "request", id, method, params }), error => {
+        if (!error) return;
+        clearTimeout(timer);
+        pending.delete(id);
+        reject(Object.assign(new Error("Could not send request to Fanimate"), { status: 503 }));
+      });
+    } catch {
+      clearTimeout(timer);
+      pending.delete(id);
+      reject(Object.assign(new Error("Could not send request to Fanimate"), { status: 503 }));
+    }
   });
 }
 
