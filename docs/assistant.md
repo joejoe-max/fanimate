@@ -122,3 +122,10 @@ The link is a socket on `127.0.0.1` only, protected by a random token written to
 - `crates/fanimate-agent/src/cli/` runs installed agents. Each protocol (`claude`, `codex`, `acp`) is a `Talk`: a line of JSON in, lines to send and events out, with no input or output of its own, so it is tested with recorded lines. `session` owns the process, `find` finds the programs. `cargo run -p fanimate-agent --example agent` tries one by hand on your own account. The way agents are run and their permission modes are mapped follows [Orca](https://github.com/stablyai/orca) (MIT); no code was copied.
 - `crates/fanimate-app/src/assistant/agents.rs` keeps the agent for the open chat. It reaches the project over a private link of its own (`Host::private`), so "Let other programs control Fanimate" can stay off.
 - `Api::with_provenance` is what labels created layers; use it for any tool that is a model.
+
+
+## ChatGPT app connection (in development)
+
+The standalone relay foundation lives in `services/chatgpt-relay`. It provides an HTTPS MCP endpoint, one-time pairing exchange, per-IP pairing throttling, per-device bearer credentials, MCP session binding, and an authenticated outbound WebSocket bridge protocol. Deploy it only behind HTTPS and configure a strong `FANIMATE_RELAY_BRIDGE_SECRET`.
+
+This is not yet a complete ChatGPT connection: the desktop app still needs to open and maintain the outbound WebSocket, handle `pairing.exchange` and `mcp.request` messages, store its bridge credential securely, and apply a separate permission grant for each paired device. Until that desktop bridge is implemented and tested end to end, the relay must be treated as an integration component for development, not a production endpoint to register in ChatGPT. See [the relay README](../services/chatgpt-relay/README.md) for its routes and wire protocol.
