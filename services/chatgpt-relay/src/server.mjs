@@ -54,7 +54,7 @@ async function readBody(req) {
 }
 
 function bridgeRequest(method, params, timeoutMs = REQUEST_TIMEOUT_MS) {
-  if (!bridgeReady || !bridge || bridge.readyState !== bridge.OPEN) {
+  if (!bridgeReady || !bridge || bridge.readyState !== 1) {
     return Promise.reject(Object.assign(new Error("Fanimate desktop is offline"), { status: 503 }));
   }
   const id = String(nextRpcId++);
@@ -178,7 +178,7 @@ wss.on("connection", ws => {
         ws.close(1008, "Unauthorized bridge");
         return;
       }
-      if (bridgeReady && bridge && bridge.readyState === bridge.OPEN) {
+      if (bridgeReady && bridge && bridge.readyState === 1) {
         ws.close(1013, "Another desktop bridge is already connected");
         return;
       }
