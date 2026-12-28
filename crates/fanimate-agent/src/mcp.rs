@@ -8,6 +8,7 @@
 //! protocol; where the calls go is the [`Backend`]'s business (an editor in
 //! this process, or the running app over its local socket).
 
+use fanimate_api::{Permissions, rpc};
 use serde_json::{Value, json};
 
 use crate::prompt::GUIDE;
@@ -71,6 +72,16 @@ impl<B: Backend> Server<B> {
             tools: tools::tools(),
             guide: GUIDE.to_owned(),
         }
+    }
+
+    /// Restrict the advertised tool surface to the permissions granted to
+    /// this MCP client. Calls to tools outside this list are rejected by
+    /// dispatch before they can reach the backend.
+    pub fn restrict_permissions(&mut self, permissions: Permissions) {
+        self.tools.retain(|tool| match rpc::required(tool.name) {
+            Some(needed) => permissions.contains(needed),
+            None => true,
+        });
     }
 
     pub fn backend(&self) -> &B {
@@ -318,6 +329,25 @@ mod tests {
         );
         let a = ask(&mut s, init);
         assert_eq!(a["result"]["instructions"], GUIDE);
+    }
+
+    #[test]
+    fn permission_restrictions_hide_and_reject_ungranted_tools() {
+        let mut s = Server::new(Fake::default());
+        s.restrict_permissions(Permissions::parse_list("read").unwrap());
+
+        let listed = ask(&mut s, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
+        let tools = listed["result"]["tools"].as_array().unwrap();
+        assert!(tools.iter().any(|tool| tool["name"] == "layers"));
+        assert!(!tools.iter().any(|tool| tool["name"] == "add_layer"));
+
+        let denied = ask(
+            &mut s,
+            json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                   "params": {"name": "add_layer", "arguments": {"kind": "vector", "name": "Nope"}}}),
+        );
+        assert_eq!(denied["error"]["code"], -32602);
+        assert!(s.backend().calls.is_empty());
     }
 
     #[test]
