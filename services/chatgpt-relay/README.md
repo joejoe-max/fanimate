@@ -6,7 +6,9 @@ A small HTTPS-facing relay for the future ChatGPT Apps connection. It is intenti
 
 - `GET /health`: health and bridge status.
 - `POST /pair`: validates the pairing-code shape, rate-limits attempts by source IP, asks the authenticated desktop bridge to exchange the one-time code, and returns the separate device token.
-- `POST /mcp`: MCP Streamable HTTP JSON requests for `initialize`, `tools/list`, `tools/call`, and `ping`. Device bearer token and per-device MCP session are required.
+- `POST /mcp`: MCP Streamable HTTP JSON requests for `initialize`, `tools/list`, `tools/call`, and `ping`. Device bearer token and per-device MCP session are required. Unsupported protocol versions and mismatched session headers are rejected.
+- `DELETE /mcp`: closes only the caller's MCP session and requires the device bearer token.
+- `DELETE /device`: revokes the caller's device token and all sessions bound to it.
 - `/bridge` WebSocket: outbound desktop connection target. The desktop must authenticate with a separately provisioned bridge secret. Relay-to-desktop requests use correlated JSON messages.
 
 ## Environment
@@ -36,4 +38,4 @@ The bridge secret is a transport credential; the one-time pairing code is the us
 
 ## Integration status
 
-The relay service is the server-side foundation, not yet a complete end-to-end product. The desktop app does not yet open this WebSocket, securely provision/store the bridge secret, or implement the two bridge request handlers. Device unlink/revocation persistence and automated deployment are also outstanding. Do not configure this as a production ChatGPT app until those pieces and end-to-end tests are complete.
+The relay service is the server-side foundation, not yet a complete end-to-end product. The desktop app does not yet open this WebSocket, securely provision/store the bridge secret, or implement the two bridge request handlers. Device tokens and sessions are currently held in memory, so a relay restart requires devices to pair again. Device unlink is supported by `DELETE /device`, but durable credential storage and automated deployment are still outstanding. Do not configure this as a production ChatGPT app until those pieces and end-to-end tests are complete.
