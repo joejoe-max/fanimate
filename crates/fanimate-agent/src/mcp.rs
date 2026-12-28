@@ -82,7 +82,9 @@ impl<B: Backend> Server<B> {
             .tools
             .iter()
             .filter(|tool| {
-                rpc::required(tool.name).is_some_and(|needed| !permissions.contains(needed))
+                rpc::required_permissions(tool.name)
+                    .iter()
+                    .any(|needed| !permissions.contains(*needed))
             })
             .map(|tool| tool.name)
             .collect();
@@ -387,7 +389,7 @@ mod tests {
 
         assert!(names.contains(&"layers"));
         assert!(names.contains(&"list_assets"));
-        assert!(!names.contains(&"place_asset"));
+        assert!(!names.contains(&"place_asset"), "asset placement also needs edit");
         assert!(!names.contains(&"search_artwork"));
 
         let initialized = ask(
@@ -397,6 +399,36 @@ mod tests {
         let instructions = initialized["result"]["instructions"].as_str().unwrap();
         assert!(!instructions.contains("`place_asset`"));
         assert!(!instructions.contains("`search_artwork`"));
+    }
+
+    #[test]
+    fn placing_an_asset_needs_both_edit_and_files_permissions() {
+        let mut files_only = Server::for_assistant(Fake::default());
+        files_only.restrict_permissions(Permissions::parse_list("read,files").unwrap());
+        let list = ask(&mut files_only, json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
+        assert!(!list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "place_asset"));
+
+        let mut edit_only = Server::for_assistant(Fake::default());
+        edit_only.restrict_permissions(Permissions::parse_list("read,edit").unwrap());
+        let list = ask(&mut edit_only, json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}));
+        assert!(!list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "place_asset"));
+
+        let mut both = Server::for_assistant(Fake::default());
+        both.restrict_permissions(Permissions::parse_list("read,edit,files").unwrap());
+        let list = ask(&mut both, json!({"jsonrpc": "2.0", "id": 3, "method": "tools/list"}));
+        assert!(list["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|tool| tool["name"] == "place_asset"));
     }
 
     #[test]
