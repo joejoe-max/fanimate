@@ -130,6 +130,37 @@ const CLIPBOARD_TAG: &str = "layers";
 /// What the status bar says when an edit is tried while the animation plays.
 pub const PAUSE_TO_EDIT: &str = "Pause playback to edit.";
 
+/// An isolated copy of an editor's document. Calls made against this
+/// editor do not affect the live project until the owner explicitly commits
+/// it with Editor::commit_staged_edit.
+pub struct StagedEdit {
+    base_revision: u64,
+    base_frame: f32,
+    base_selection: Vec<LayerId>,
+    editor: Editor,
+}
+
+impl StagedEdit {
+    /// The isolated editor to pass to the scripting API.
+    pub fn editor_mut(&mut self) -> &mut Editor {
+        &mut self.editor
+    }
+
+    /// The staged document, suitable for rendering a before/after preview.
+    pub fn document(&self) -> &Document {
+        &self.editor.doc
+    }
+}
+
+/// Why an approved staged edit could not be applied.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StagedEditError {
+    /// The live document, playhead or selection changed after staging began.
+    Stale,
+    /// The live animation is playing.
+    Playing,
+}
+
 pub struct Editor {
     pub doc: Document,
     /// Where the project is saved; `None` until the first save.
@@ -339,6 +370,46 @@ impl Editor {
             points_pivot_for: BTreeSet::new(),
             pivot_pick: false,
             pivot_snap: 8.0,
+        }
+    }
+
+    /// Begin an isolated editing session based on the current project.
+    /// The staged editor has its own history and document copy.
+    pub fn begin_staged_edit(&self) -> StagedEdit {
+        let mut editor = Self::new(self.doc.clone());
+        editor.selection = self.selection.clone();
+        editor.frame = self.frame;
+        StagedEdit {
+            base_revision: self.revision,
+            base_frame: self.frame,
+            base_selection: self.selection.clone(),
+            editor,
+        }
+    }
+
+    /// Apply a staged edit after a person has approved it. A stale proposal
+    /// is refused rather than overwriting intervening user changes. The
+    /// accepted document is applied as one ordinary undoable transaction.
+    pub fn commit_staged_edit(
+        &mut self,
+        staged: StagedEdit,
+    ) -> Result<(), StagedEditError> {
+        if self.revision != staged.base_revision
+            || self.frame != staged.base_frame
+            || self.selection != staged.base_selection
+        {
+            return Err(StagedEditError::Stale);
+        }
+        let document = staged.editor.doc;
+        let selection = staged.editor.selection;
+        match self.transaction("Apply approved changes", |live| {
+            live.doc = document;
+            live.selection = selection;
+            Ok::<(), std::convert::Infallible>(())
+        }) {
+            Ok(()) => Ok(()),
+            Err(TxError::Playing) => Err(StagedEditError::Playing),
+            Err(TxError::Failed(never)) => match never {},
         }
     }
 
