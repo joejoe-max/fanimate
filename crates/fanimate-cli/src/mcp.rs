@@ -49,7 +49,10 @@ fn failure(e: ApiError) -> ToolError {
 
 impl Backend for Local {
     fn call(&mut self, method: &str, params: &Value) -> Result<Value, ToolError> {
-        if let Some(needed) = rpc::required(method).filter(|p| !self.permissions.contains(*p)) {
+        if let Some(needed) = rpc::required_permissions(method)
+            .iter()
+            .find(|permission| !self.permissions.contains(**permission))
+        {
             return Err(failure(ApiError::new(
                 ErrorCode::PermissionDenied,
                 format!("\"{method}\" needs the \"{}\" permission", needed.as_str()),
