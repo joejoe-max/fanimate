@@ -3396,4 +3396,56 @@ mod tests {
         assert_eq!(ed.revision(), before);
         assert!(!ed.dirty);
     }
+
+    #[test]
+    fn staged_edit_is_invisible_until_committed_and_becomes_one_undo_step() {
+        let mut live = Editor::untitled();
+        let before = live.revision();
+        let mut staged = live.begin_staged_edit();
+        staged.editor_mut().doc.name = "Proposed title".to_owned();
+
+        assert_ne!(staged.document().name, live.doc.name);
+        assert_eq!(live.doc.name, "Untitled");
+        live.commit_staged_edit(staged).unwrap();
+
+        assert_eq!(live.doc.name, "Proposed title");
+        assert_eq!(live.revision(), before + 1);
+        assert_eq!(live.history.undo_label(), Some("Apply approved changes"));
+    }
+
+    #[test]
+    fn a_staged_edit_is_refused_after_the_live_document_changes() {
+        let mut live = Editor::untitled();
+        let staged = live.begin_staged_edit();
+        live.transaction("User edit", |editor| {
+            editor.doc.name = "Changed while staged".to_owned();
+            Ok::<_, ()>(())
+        })
+        .unwrap();
+
+        assert_eq!(
+            live.commit_staged_edit(staged),
+            Err(StagedEditError::Stale)
+        );
+        assert_eq!(live.doc.name, "Changed while staged");
+    }
+
+    #[test]
+    fn a_staged_edit_is_refused_if_the_playhead_or_selection_moves() {
+        let mut live = Editor::untitled();
+        let staged = live.begin_staged_edit();
+        live.frame += 1.0;
+        assert_eq!(
+            live.commit_staged_edit(staged),
+            Err(StagedEditError::Stale)
+        );
+
+        let staged = live.begin_staged_edit();
+        live.playing = true;
+        assert_eq!(
+            live.commit_staged_edit(staged),
+            Err(StagedEditError::Playing)
+        );
+    }
+
 }
