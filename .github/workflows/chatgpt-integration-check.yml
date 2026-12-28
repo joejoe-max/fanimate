@@ -30,3 +30,21 @@ jobs:
         run: cargo test -p fanimate-api -p fanimate-agent -p fanimate-editor
       - name: Check CLI
         run: cargo check -p fanimate-cli
+
+  relay:
+    name: Relay protocol tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/chatgpt-relay
+    steps:
+      - name: Check out fork
+        uses: actions/checkout@v4
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install relay dependencies
+        run: npm install
+      - name: Run relay tests
+        run: npm test
