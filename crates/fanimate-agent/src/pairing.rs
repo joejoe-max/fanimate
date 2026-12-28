@@ -13,8 +13,9 @@ use crate::link::{new_token, same_token};
 
 /// Pairing codes expire quickly and are single-use.
 const CODE_LIFETIME: Duration = Duration::from_secs(5 * 60);
-/// A 48-bit random hexadecimal code, suitable for entry or QR encoding.
-const CODE_CHARS: usize = 12;
+/// A 64-bit random hexadecimal code, suitable for entry or QR encoding.
+/// The public relay must still rate-limit exchanges; this code is not a password.
+const CODE_CHARS: usize = 16;
 
 /// A code to display in the trusted Fanimate window.
 #[derive(Clone, Debug, PartialEq, Eq)]
