@@ -1495,7 +1495,9 @@ fn programs_rows(ui: &mut egui::Ui, shell: &mut Shell) {
             ui.label(RichText::new(&pairing.code).monospace().strong().size(18.0));
             if ui.small_button("Copy").clicked() {
                 ui.ctx().copy_text(pairing.code.clone());
-                shell.editor.set_status(StatusKind::Info, "Copied the pairing code");
+                shell
+                    .editor
+                    .set_status(StatusKind::Info, "Copied the pairing code");
             }
             if ui.small_button("Revoke").clicked() {
                 assistant::revoke_chatgpt_pairing(shell);
