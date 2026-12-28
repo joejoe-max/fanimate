@@ -1482,6 +1482,38 @@ fn programs_rows(ui: &mut egui::Ui, shell: &mut Shell) {
             }
         }
     });
+    ui.add_space(8.0);
+    ui.separator();
+    ui.label(RichText::new("ChatGPT connection").strong());
+    kit::note(
+        ui,
+        &p,
+        "ChatGPT needs a secure remote relay before it can reach this desktop. Pairing codes are short-lived and single-use; generating one does not connect ChatGPT yet.",
+    );
+    if let Some(pairing) = &shell.assistant.chatgpt_pairing {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(&pairing.code).monospace().strong().size(18.0));
+            if ui.small_button("Copy").clicked() {
+                ui.ctx().copy_text(pairing.code.clone());
+                shell.editor.set_status(StatusKind::Info, "Copied the pairing code");
+            }
+            if ui.small_button("Revoke").clicked() {
+                assistant::revoke_chatgpt_pairing(shell);
+            }
+        });
+        kit::note(
+            ui,
+            &p,
+            format!(
+                "Expires in {} minutes. It can only be exchanged once; it will also stop working when Fanimate closes.",
+                pairing.expires_in_seconds / 60
+            ),
+        );
+    } else if ui.small_button("Generate pairing code").clicked() {
+        if let Err(error) = assistant::create_chatgpt_pairing(shell) {
+            shell.editor.set_status(StatusKind::Warning, error);
+        }
+    }
 }
 
 /// A small button that opens a menu, with the arrow that says so.
