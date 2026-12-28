@@ -390,10 +390,7 @@ impl Editor {
     /// Apply a staged edit after a person has approved it. A stale proposal
     /// is refused rather than overwriting intervening user changes. The
     /// accepted document is applied as one ordinary undoable transaction.
-    pub fn commit_staged_edit(
-        &mut self,
-        staged: StagedEdit,
-    ) -> Result<(), StagedEditError> {
+    pub fn commit_staged_edit(&mut self, staged: StagedEdit) -> Result<(), StagedEditError> {
         if self.revision != staged.base_revision
             || self.frame != staged.base_frame
             || self.selection != staged.base_selection
@@ -3423,10 +3420,7 @@ mod tests {
         })
         .unwrap();
 
-        assert_eq!(
-            live.commit_staged_edit(staged),
-            Err(StagedEditError::Stale)
-        );
+        assert_eq!(live.commit_staged_edit(staged), Err(StagedEditError::Stale));
         assert_eq!(live.doc.name, "Changed while staged");
     }
 
@@ -3449,10 +3443,6 @@ mod tests {
 
         let staged = live.begin_staged_edit();
         live.playing = true;
-        assert_eq!(
-            live.commit_staged_edit(staged),
-            Err(StagedEditError::Playing)
-        );
+        assert_eq!(live.commit_staged_edit(staged), Err(StagedEditError::Playing));
     }
-
 }
