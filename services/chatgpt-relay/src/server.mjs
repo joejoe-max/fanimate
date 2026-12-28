@@ -35,6 +35,13 @@ const bearer = req => {
 };
 const rateLimited = ip => {
   const now = Date.now();
+  // Bound memory even if an attacker rotates source addresses.
+  if (pairAttempts.size >= 20_000 && !pairAttempts.has(ip)) {
+    for (const [address, entry] of pairAttempts) {
+      if (now - entry.start >= PAIR_WINDOW_MS) pairAttempts.delete(address);
+    }
+    if (pairAttempts.size >= 20_000) return true;
+  }
   const entry = pairAttempts.get(ip) || { start: now, count: 0 };
   if (now - entry.start >= PAIR_WINDOW_MS) { entry.start = now; entry.count = 0; }
   entry.count += 1;
@@ -97,7 +104,7 @@ const server = createServer(async (req, res) => {
       const code = typeof body.code === "string" ? body.code.trim().toLowerCase() : "";
       if (!/^[a-f0-9]{16}$/.test(code)) return json(res, 400, { error: "Enter a valid Fanimate pairing code." });
       const result = await bridgeRequest("pairing.exchange", { code });
-      if (!result || typeof result.deviceToken !== "string" || result.deviceToken.length !== 32) {
+      if (!result || typeof result.deviceToken !== "string" || !/^[a-f0-9]{32}$/.test(result.deviceToken)) {
         return json(res, 401, { error: "The pairing code is invalid, expired, or already used." });
       }
       const tokenHash = hash(result.deviceToken);
@@ -109,10 +116,28 @@ const server = createServer(async (req, res) => {
     }
   }
 
+  if (url.pathname === "/device" && req.method === "DELETE") {
+    const token = bearer(req);
+    const deviceHash = hash(token);
+    if (!token || !devices.has(deviceHash)) {
+      return json(res, 401, { error: "Device authorization is invalid." }, { "www-authenticate": "Bearer" });
+    }
+    devices.delete(deviceHash);
+    for (const [sessionId, ownerHash] of sessions) {
+      if (ownerHash === deviceHash) sessions.delete(sessionId);
+    }
+    return json(res, 200, { revoked: true });
+  }
+
   if (url.pathname === "/mcp") {
     if (req.method === "DELETE") {
-      const sessionId = req.headers["mcp-session-id"];
-      if (sessionId) sessions.delete(String(sessionId));
+      const token = bearer(req);
+      const deviceHash = hash(token);
+      if (!token || !devices.has(deviceHash)) {
+        return json(res, 401, { error: "Pair this Fanimate device first." }, { "www-authenticate": "Bearer" });
+      }
+      const sessionId = String(req.headers["mcp-session-id"] || "");
+      if (sessionId && sessions.get(sessionId) === deviceHash) sessions.delete(sessionId);
       res.writeHead(204, { "cache-control": "no-store" });
       return res.end();
     }
@@ -127,19 +152,29 @@ const server = createServer(async (req, res) => {
     try { body = await readBody(req); } catch (error) { return json(res, error.status || 400, { error: "Invalid JSON request." }); }
     if (!body || body.jsonrpc !== "2.0" || typeof body.method !== "string") return json(res, 400, mcpError(body?.id, -32600, "Invalid JSON-RPC request."));
     if (body.method === "initialize") {
+      const supportedVersions = new Set(["2025-06-18", "2025-03-26", "2024-11-05"]);
+      const requestedVersion = body.params?.protocolVersion;
+      if (typeof requestedVersion !== "string" || !supportedVersions.has(requestedVersion)) {
+        return json(res, 400, mcpError(body.id, -32602, "Unsupported MCP protocol version."));
+      }
       const sessionId = randomBytes(24).toString("base64url");
-      sessions.set(sessionId, deviceHash);
+      sessions.set(sessionId, { deviceHash, protocolVersion: requestedVersion });
       return json(res, 200, {
         jsonrpc: "2.0", id: body.id,
         result: {
-          protocolVersion: body.params?.protocolVersion || "2025-06-18",
+          protocolVersion: requestedVersion,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "fanimate", version: "0.1.0" }
         }
-      }, { "mcp-session-id": sessionId, "mcp-protocol-version": "2025-06-18" });
+      }, { "mcp-session-id": sessionId, "mcp-protocol-version": requestedVersion });
     }
     const sessionId = String(req.headers["mcp-session-id"] || "");
-    if (!sessionId || sessions.get(sessionId) !== deviceHash) return json(res, 404, mcpError(body.id, -32001, "MCP session not found. Initialize a new session."));
+    const session = sessions.get(sessionId);
+    if (!session || session.deviceHash !== deviceHash) return json(res, 404, mcpError(body.id, -32001, "MCP session not found. Initialize a new session."));
+    const protocolHeader = req.headers["mcp-protocol-version"];
+    if (protocolHeader && protocolHeader !== session.protocolVersion) {
+      return json(res, 400, mcpError(body.id, -32600, "MCP protocol version does not match this session."));
+    }
     if (body.method === "notifications/initialized" || body.method.startsWith("notifications/")) {
       res.writeHead(202, { "cache-control": "no-store" });
       return res.end();
